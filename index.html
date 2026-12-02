@@ -1104,7 +1104,7 @@ a.ag-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     const SS = window.OSM_SESSION; if (!SS) return '';
     if ((RANK[SS.role] || 0) < 3) return `<section class="card"><h2>Equipo</h2><div class="msg info">Solo los administradores y propietarios de su organización gestionan usuarios.</div></section>`;
     return `<section class="card"><h2>Equipo de ${esc(PL.current(A.S).name)}</h2>
-      <div class="note">Solo las personas invitadas pueden crear cuenta. Cada invitación vence a los 7 días y se activa cuando la persona confirma su correo y configura el segundo factor.</div>
+      <div class="note">Solo las personas invitadas pueden crear cuenta. Al invitar se envía un correo con el enlace para crear la contraseña; la invitación vence a los 7 días y se activa cuando la persona configura el segundo factor.</div>
       <form id="tmInvite" class="row" novalidate><label class="f" style="flex:2;min-width:200px"><span>Correo</span><input id="tmEmail" type="email" maxlength="160" required></label>
         <label class="f" style="flex:2;min-width:180px"><span>Nombre completo</span><input id="tmName" maxlength="120" required></label>
         <label class="f" style="flex:1;min-width:140px"><span>Rol</span><select id="tmRole">${ROLES.filter(([k]) => RANK[k] <= RANK[SS.role]).map(([k, l]) => `<option value="${k}" ${k === 'analyst' ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -1122,7 +1122,7 @@ a.ag-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
           <td class="t">${up ? esc(rl(m.role)) : `<select data-tmrole="${esc(m.user_id)}" aria-label="Rol de ${esc(m.display_name)}">${ROLES.filter(([k]) => RANK[k] <= RANK[SS.role]).map(([k, l]) => `<option value="${k}" ${k === m.role ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</td>
           <td>${up ? '' : `<button class="b s" type="button" data-tmdel="${esc(m.user_id)}">Quitar</button>`}</td></tr>`; }).join('')}</tbody></table></div>
         <h3>Invitaciones pendientes (${inv.length})</h3>${inv.length ? `<div class="tw"><table><thead><tr><th class="t">Correo</th><th class="t">Nombre</th><th class="t">Rol</th><th class="t">Vence</th><th></th></tr></thead><tbody>
-        ${inv.map((i) => `<tr><td class="t mono">${esc(i.email)}</td><td class="t">${esc(i.display_name)}</td><td class="t">${esc(rl(i.role))}</td><td class="t mono">${esc(String(i.expires_at).slice(0, 10))}</td><td><button class="b s" type="button" data-tmrev="${esc(i.id)}">Revocar</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="note">No hay invitaciones pendientes.</div>'}`;
+        ${inv.map((i) => `<tr><td class="t mono">${esc(i.email)}</td><td class="t">${esc(i.display_name)}</td><td class="t">${esc(rl(i.role))}</td><td class="t mono">${esc(String(i.expires_at).slice(0, 10))}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="b s" type="button" data-tmmail="${esc(i.email)}">Reenviar correo</button><button class="b s" type="button" data-tmrev="${esc(i.id)}">Revocar</button></div></td></tr>`).join('')}</tbody></table></div>` : '<div class="note">No hay invitaciones pendientes.</div>'}`;
     } catch (err) { el.innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
   }
   /* Pruebas gratis (7, 15 o 30 días calendario): las asigna el administrador de la plataforma.
@@ -1130,10 +1130,17 @@ a.ag-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
      transacción (public.admin_grant_trial) y exige segundo factor y rol de administrador. */
   const MOD_LABEL = { static: 'Estática', pipeline: 'Oleoducto', facility: 'Facilidad' };
   const fdate = (d) => { if (!d) return '—'; const [y, m, dd] = String(d).slice(0, 10).split('-'); return dd + '/' + m + '/' + y; };
+  // Envía el correo y arma el mensaje para quien invita. La invitación ya quedó creada aunque el correo falle.
+  async function mailInvite(em, org) {
+    try {
+      const r = await window.OSM_SESSION.sendInvite(em, org);
+      return { ok: true, text: r.mode === 'acceso' ? `Se envió a ${em} un correo con un enlace de acceso.` : r.mode === 'confirmacion' ? `${em} ya se había registrado: se le reenvió el correo de confirmación.` : `Se envió el correo de invitación a ${em}.` };
+    } catch (err) { return { ok: false, text: `No se pudo enviar el correo a ${em}: ${err.message} Puede reintentar con «Reenviar correo».` }; }
+  }
   function trialsSection() {
     const SS = window.OSM_SESSION; if (!SS || !SS.platformAdmin) return '';
     return `<section class="card"><h2>Pruebas gratis</h2>
-      <div class="note">Dé acceso de prueba a un correo. Se crea la organización con los módulos elegidos, que vencen al terminar el último día de la prueba (hora de Colombia), y la persona queda invitada como propietaria. Si ya tiene cuenta, entra directo.</div>
+      <div class="note">Dé acceso de prueba a un correo. Se crea la organización con los módulos elegidos, que vencen al terminar el último día de la prueba (hora de Colombia), y la persona queda invitada como propietaria: le llega un correo con el enlace para crear su contraseña. Si ya tiene cuenta, entra directo y recibe un correo con un enlace de acceso.</div>
       <form id="trForm" class="grid" novalidate>
         <label class="f"><span>Correo</span><input id="trEmail" type="email" maxlength="160" required></label>
         <label class="f"><span>Nombre completo</span><input id="trName" maxlength="120" required></label>
@@ -1155,7 +1162,7 @@ a.ag-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
         ${l.map((t) => `<tr><td class="t mono">${A.esc(t.email)}</td><td class="t">${A.esc(t.org || '—')}</td><td class="t">${A.esc((t.modules || []).map((m) => MOD_LABEL[m] || m).join(', '))}</td><td>${A.esc(t.seats)}</td>
           <td class="t mono">${fdate(t.starts_on)}</td><td class="t mono">${fdate(t.ends_on)}</td>
           <td class="t">${t.active ? `<span class="chip ok">Vigente · ${A.esc(t.days_left)} día${t.days_left === 1 ? '' : 's'}</span>` : '<span class="chip bad">Vencida</span>'}${t.joined ? '' : ' <span class="chip warn">Sin activar</span>'}</td>
-          <td class="t"><div class="row" style="gap:6px;flex-wrap:nowrap"><select data-trsel="${A.esc(t.id)}" aria-label="Días a prorrogar"><option value="7">+7</option><option value="15">+15</option><option value="30">+30</option><option value="-7">−7</option></select><button class="b s" data-trext="${A.esc(t.id)}">Aplicar</button>${t.active ? `<button class="b s" data-trend="${A.esc(t.id)}">Terminar</button>` : ''}</div></td></tr>`).join('')}
+          <td class="t"><div class="row" style="gap:6px;flex-wrap:nowrap"><select data-trsel="${A.esc(t.id)}" aria-label="Días a prorrogar"><option value="7">+7</option><option value="15">+15</option><option value="30">+30</option><option value="-7">−7</option></select><button class="b s" data-trext="${A.esc(t.id)}">Aplicar</button>${t.active ? `<button class="b s" data-trend="${A.esc(t.id)}">Terminar</button><button class="b s" data-trmail="${A.esc(t.email)}" data-trorg="${A.esc(t.org_id)}" title="Reenviar el correo de invitación o de acceso">Reenviar correo</button>` : ''}</div></td></tr>`).join('')}
         </tbody></table></div>` : '<div class="note">Aún no ha dado pruebas gratis.</div>';
     } catch (err) { el.innerHTML = `<div class="msg bad">${A.esc(err.message)}</div>`; }
   }
@@ -1172,7 +1179,8 @@ a.ag-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     try {
       const r = await window.OSM_SESSION.call('/rest/v1/rpc/admin_grant_trial', { method: 'POST', body: { p_email: em, p_name: v('trName'), p_org_name: v('trOrg'), p_days: Number(v('trDays')), p_modules: mods, p_seats: seats, p_org_type: v('trType'), p_note: v('trNote') || null } });
       e.target.reset();
-      A.toast(r.existing_account ? `Prueba asignada hasta el ${fdate(r.ends_on)}: ${em} ya tenía cuenta y verá la organización al ingresar.` : `Prueba asignada hasta el ${fdate(r.ends_on)}. Pídale a ${em} que entre al sitio, elija «Activar mi invitación» y use ese correo.`, 'ok');
+      const m = await mailInvite(em, r.org_id);
+      A.toast(`Prueba asignada hasta el ${fdate(r.ends_on)}${r.existing_account ? ` (${em} ya tenía cuenta y verá la organización al ingresar)` : ''}. ${m.text}`, m.ok ? 'ok' : 'warn');
       loadTrials();
     } catch (err) { A.toast(err.message, 'bad'); }
     finally { btn.disabled = false; }
@@ -1183,6 +1191,11 @@ a.ag-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
       const d = Number(document.querySelector(`[data-trsel="${CSS.escape(b.dataset.trext)}"]`).value);
       try { const r = await window.OSM_SESSION.call('/rest/v1/rpc/admin_adjust_trial', { method: 'POST', body: { p_id: b.dataset.trext, p_days: d } }); A.toast('Prueba ' + (d > 0 ? 'prorrogada' : 'recortada') + ' hasta el ' + fdate(r.ends_on) + '.', 'ok'); loadTrials(); }
       catch (err) { A.toast(err.message, 'bad'); }
+    }
+    if (b.dataset.trmail) {
+      b.disabled = true;
+      const m = await mailInvite(b.dataset.trmail, b.dataset.trorg);
+      A.toast(m.text, m.ok ? 'ok' : 'warn'); b.disabled = false;
     }
     if (b.dataset.trend) {
       if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = 'Confirmar'; return; }
@@ -1204,7 +1217,7 @@ a.ag-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
         <label class="f" style="flex:2;min-width:200px"><span>Correo</span><input id="caEmail" type="email" maxlength="160" required></label>
         <label class="f" style="flex:2;min-width:200px"><span>Nombre completo</span><input id="caName" maxlength="120" required></label>
         <label class="f" style="min-width:160px"><span>Rol</span><select id="caRole"><option value="owner">Propietario</option><option value="admin">Administrador</option></select></label>
-        <button class="b" type="submit">Invitar</button></form>` : '<div class="msg info">Aún no hay organizaciones con licencia vigente.</div>'}
+        <button class="b" type="submit">Invitar</button><button class="b s" type="button" id="caResend" title="Reenvía el correo a una invitación ya creada (organización y correo de este formulario)">Reenviar correo</button></form>` : '<div class="msg info">Aún no hay organizaciones con licencia vigente.</div>'}
     </section>`;
   }
   document.addEventListener('submit', async (e) => {
@@ -1216,15 +1229,22 @@ a.ag-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     try {
       await window.OSM_SESSION.call('/rest/v1/invitations', { method: 'POST', body: { org_id: oid, email: em, display_name: nmv, role: rl }, headers: { Prefer: 'return=minimal' } });
       e.target.reset();
-      A.toast('Invitación creada para ' + em + ' en ' + oname + '. Vence en 7 días: pídale que entre al sitio, elija "Activar mi invitación" y use ese correo.', 'ok');
+      const m = await mailInvite(em, oid);
+      A.toast('Invitación creada para ' + em + ' en ' + oname + ' (vence en 7 días). ' + m.text, m.ok ? 'ok' : 'warn');
     } catch (err) { A.toast(err.message, 'bad'); }
+  });
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('#caResend'); if (!b || !window.OSM_SESSION || !window.OSM_SESSION.platformAdmin) return;
+    const oid = document.getElementById('caOrg').value, em = document.getElementById('caEmail').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return A.toast('Escriba el correo de la invitación que quiere reenviar.', 'warn');
+    b.disabled = true; const m = await mailInvite(em, oid); A.toast(m.text, m.ok ? 'ok' : 'warn'); b.disabled = false;
   });
   document.addEventListener('submit', async (e) => {
     if (e.target.id !== 'tmInvite' || !window.OSM_SESSION) return; e.preventDefault();
     const em = document.getElementById('tmEmail').value.trim().toLowerCase(), nmv = document.getElementById('tmName').value.trim(), rl = document.getElementById('tmRole').value;
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return A.toast('Escriba un correo válido.', 'warn');
     if (nmv.length < 2) return A.toast('Escriba el nombre completo de la persona.', 'warn');
-    try { await window.OSM_SESSION.invite(em, nmv, rl); await A.audit('INVITAR_USUARIO', em, nmv + ' · ' + rl); viewPlatform(A); A.toast('Invitación creada para ' + em + '. Pídale que entre al sitio, elija "Activar mi invitación" y use ese correo.', 'ok'); }
+    try { await window.OSM_SESSION.invite(em, nmv, rl); await A.audit('INVITAR_USUARIO', em, nmv + ' · ' + rl); const m = await mailInvite(em); viewPlatform(A); A.toast('Invitación creada para ' + em + '. ' + m.text, m.ok ? 'ok' : 'warn'); }
     catch (err) { A.toast(err.message, 'bad'); }
   });
   document.addEventListener('change', async (e) => {
@@ -1238,6 +1258,7 @@ a.ag-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
       if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = 'Confirmar'; return; }
       try { await window.OSM_SESSION.remove(b.dataset.tmdel); await A.audit('QUITAR_USUARIO', b.dataset.tmdel, ''); loadTeam(); A.toast('Usuario retirado de la organización.', 'ok'); } catch (err) { A.toast(err.message, 'bad'); }
     }
+    if (b.dataset.tmmail) { b.disabled = true; const m = await mailInvite(b.dataset.tmmail); A.toast(m.text, m.ok ? 'ok' : 'warn'); b.disabled = false; }
     if (b.dataset.tmrev) { try { await window.OSM_SESSION.revoke(b.dataset.tmrev); await A.audit('REVOCAR_INVITACION', b.dataset.tmrev, ''); loadTeam(); } catch (err) { A.toast(err.message, 'bad'); } }
   });
   function planOf(o) { const n = (o.modules || []).length; return n === Object.keys(MODULES).length ? 'Total' : n ? 'Individual' : 'Sin módulos'; }
@@ -2078,8 +2099,8 @@ th.grp{text-align:center;border-bottom:2px solid var(--line);font:600 12px var(-
     showGate(`<form id="agForgot" class="ag-form" novalidate>${field('agEmail', 'Correo', 'email', 'autocomplete="username" required maxlength="160"')}
       <button class="b p" id="agGo" type="submit">Enviar enlace</button></form><div class="ag-links"><button class="b s" data-ag="login" type="button">Volver</button></div>`);
   }
-  function vNewPass() {
-    showGate(`<form id="agNewPass" class="ag-form" novalidate><p class="note">Defina su nueva contraseña.</p>
+  function vNewPass(invite) {
+    showGate(`<form id="agNewPass" class="ag-form" novalidate><p class="note">${invite ? `Bienvenido${sess && sess.user && sess.user.email ? ', ' + esc(sess.user.email) : ''}. Cree su contraseña para Oil Static Measure; después configurará el segundo factor.` : 'Defina su nueva contraseña.'}</p>
       ${field('agPass', 'Nueva contraseña (mínimo 12 caracteres, con letras y números)', 'password', 'autocomplete="new-password" required minlength="12" maxlength="128"')}
       ${field('agPass2', 'Repita la contraseña', 'password', 'autocomplete="new-password" required minlength="12" maxlength="128"')}
       <button class="b p" id="agGo" type="submit">Guardar contraseña</button></form>`);
@@ -2181,6 +2202,14 @@ th.grp{text-align:center;border-bottom:2px solid var(--line);font:600 12px var(-
       async invitations() { return call('/rest/v1/invitations?select=id,email,display_name,role,expires_at,accepted_at&org_id=eq.' + orgId + '&accepted_at=is.null&order=created_at.desc'); },
       async invite(email, name, role) { return call('/rest/v1/invitations', { method: 'POST', body: { org_id: orgId, email: String(email).trim().toLowerCase(), display_name: name, role } }); },
       async revoke(id) { return call('/rest/v1/invitations?id=eq.' + encodeURIComponent(id), { method: 'DELETE' }); },
+      // Envía el correo de invitación (o de acceso si la persona ya tiene cuenta) por la Edge Function send-invite.
+      // La base decide si quien invita puede hacerlo (segundo factor + administrador) y limita los reenvíos.
+      async sendInvite(email, org) {
+        const res = await call('/functions/v1/send-invite', { method: 'POST', body: { org_id: org || orgId, email: String(email).trim().toLowerCase(), site: SITE }, raw: true });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.sent) throw new Error(d.error || d.message || ('No se pudo enviar el correo (error ' + res.status + ').'));
+        return d;
+      },
       async setRole(uid, role) { const r = await call('/rest/v1/memberships?org_id=eq.' + orgId + '&user_id=eq.' + encodeURIComponent(uid), { method: 'PATCH', body: { role }, headers: { Prefer: 'return=representation' } }); if (!r.length) throw new Error('No tiene permiso para cambiar ese rol.'); },
       async remove(uid) { const r = await call('/rest/v1/memberships?org_id=eq.' + orgId + '&user_id=eq.' + encodeURIComponent(uid), { method: 'DELETE', headers: { Prefer: 'return=representation' } }); if (!r.length) throw new Error('No tiene permiso para quitar a ese usuario.'); },
       switchOrg(id) { ls.set(ORGK, id); location.replace(SITE); }
@@ -2284,6 +2313,7 @@ th.grp{text-align:center;border-bottom:2px solid var(--line);font:600 12px var(-
         if (!strong(v('agPass'))) throw new Error('La contraseña debe tener al menos 12 caracteres, con letras y números.');
         if (v('agPass') !== v('agPass2')) throw new Error('Las contraseñas no coinciden.');
         await call('/auth/v1/user', { method: 'PUT', body: { password: v('agPass') } });
+        if (inviting) { inviting = false; await afterPassword(); return msg('Contraseña creada. Configure ahora el segundo factor.', 'ok'); }
         recovering = false; msg('Contraseña actualizada.', 'ok'); await chooseOrg();
       } else if (f.id === 'agMfa') {
         const code = v('agCode').replace(/\s/g, '');
@@ -2315,7 +2345,7 @@ th.grp{text-align:center;border-bottom:2px solid var(--line);font:600 12px var(-
   });
 
   /* ---------------- Arranque ---------------- */
-  let recovering = false;
+  let recovering = false, inviting = false;
   async function boot() {
     // Retorno desde un enlace del correo (confirmación o recuperación)
     const h = new URLSearchParams(location.hash.slice(1));
@@ -2325,6 +2355,12 @@ th.grp{text-align:center;border-bottom:2px solid var(--line);font:600 12px var(-
       history.replaceState(null, '', SITE);   // quita los tokens de la barra de direcciones
       setSession({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_in: Number(h.get('expires_in')) || 3600 });
       try {
+        if (type === 'invite') {
+          // Enlace del correo de invitación: la persona crea su contraseña y luego configura el segundo factor
+          inviting = true;
+          const u = await call('/auth/v1/user'); sess.user = u;
+          return vNewPass(true);
+        }
         if (type === 'recovery') {
           recovering = true;
           const u = await call('/auth/v1/user'); sess.user = u;

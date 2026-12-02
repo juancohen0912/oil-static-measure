@@ -50,3 +50,12 @@ Sin cuenta, "Ver demostración" funciona solo en el navegador del visitante, con
 ## Aviso
 
 Valide los resultados con su procedimiento y las ediciones vigentes de las normas API/ASTM antes de uso comercial o fiscal.
+
+## Correo de invitaciones
+
+Al invitar a un usuario, dar una prueba gratis o dar acceso a un cliente, la app llama a la Edge Function
+`send-invite` (`supabase/functions/send-invite`). La base (`public.invite_mail_target`, migración 005) decide si
+quien invita puede hacerlo (segundo factor y rol de administrador) y limita los reenvíos a uno por minuto.
+El correo lo envía Supabase Auth con sus plantillas: «Invite user» para invitaciones nuevas, «Confirm signup»
+si la persona ya se registró sin confirmar y «Magic Link» si ya tiene cuenta. Para volumen de producción,
+configure un SMTP propio en Supabase (Authentication → SMTP) y traduzca las plantillas al español.
