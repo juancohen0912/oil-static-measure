@@ -29,6 +29,7 @@ declare
   mem public.memberships;
   org text;
   k   text;
+  cu  uuid;
 begin
   if uid is null then raise exception 'Inicie sesión' using errcode = '42501'; end if;
   if not private.aal2() then raise exception 'Confirme el segundo factor para enviar invitaciones' using errcode = '42501'; end if;
@@ -43,6 +44,16 @@ begin
    order by i.created_at desc limit 1;
   if inv.id is not null then
     k := 'invite';
+    -- Si el correo ya tiene cuenta confirmada, la invitación no se aceptaría nunca (accept_invitations
+    -- solo corre al crear o confirmar la cuenta): se acepta aquí, como hace admin_grant_trial.
+    select u.id into cu from auth.users u where lower(u.email) = em and u.email_confirmed_at is not null;
+    if cu is not null then
+      insert into public.memberships (org_id, user_id, role, display_name, email)
+      values (p_org, cu, inv.role, inv.display_name, em) on conflict (org_id, user_id) do nothing;
+      update public.invitations set accepted_at = now() where id = inv.id;
+      select m.* into mem from public.memberships m where m.org_id = p_org and m.user_id = cu;
+      k := 'member';
+    end if;
   else
     select m.* into mem from public.memberships m
       join auth.users u on u.id = m.user_id and u.email_confirmed_at is not null
